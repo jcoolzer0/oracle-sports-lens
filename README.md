@@ -246,8 +246,23 @@ weights need trustworthy timestamped inputs before evaluation.
 
 ## Automatic pregame journal (2026 onward)
 
-The shared `data/forecast-journal.json` is an append-only event history. The
-scheduled **Record pregame forecasts and publish** GitHub Actions workflow runs
+The shared journal is an append-only event history. `data/forecast-journal.json`
+is a small schema-v2 index of content-addressed gzip chunks under
+`data/forecast-journal/`. Chunks contain at most 4 MiB of decoded JSON; the reader
+verifies their SHA-256 hashes, byte sizes, event counts and unique event IDs
+before returning the complete history. Both browser lenses and the recorder
+read this format, and still accept the original schema-v1 inline journal.
+The recorder automatically migrates an inline journal without changing any
+event, forecast, freeze, settlement or timestamp. Sealed chunks are reused;
+replaced partial chunks remain available in earlier Git commits. A deployment
+race retries the index once, while missing or damaged chunks fail explicitly.
+New evidence snapshots are stored losslessly as `.json.gz`; their filenames
+retain the SHA-256 of the original decoded JSON. Existing `.json` evidence is
+retained at its original paths. Use `gzip -dc <snapshot>.json.gz` to inspect an
+archived snapshot. The workflow checks data files against a 90 MiB safety limit
+before pushing, below GitHub's 100 MiB rejection limit.
+
+The scheduled **Record pregame forecasts and publish** GitHub Actions workflow runs
 at minutes 7 and 37 each hour, on pushes to main, and on manual dispatch. It
 requires Actions enabled, repository Contents write permission, and Pages using
 **GitHub Actions** as its deployment source. It collects both lenses without
