@@ -1,5 +1,6 @@
 import { kickoff, priorGames, teamRows } from "./data.js";
 import { summary } from "./tracking.js";
+import { readJournalDocument } from "./journal-format.js";
 export const POLICY = { id: "seven-day-three-hour-v1", horizonHours: 168, freezeHours: 3 };
 export const JOURNAL_STORAGE = "oracle-forecast-events-v1";
 const ms = (x) => Date.parse(x);
@@ -119,11 +120,22 @@ export function mergeEvents(shared, local) {
   return [...shared, ...local.filter(e=>!ids.has(e.id))];
 }
 export async function loadSharedJournal(fetcher = fetch) {
-  const response = await fetcher(new URL("../data/forecast-journal.json", import.meta.url), {cache:"no-store"});
-  if (!response.ok) throw Error(`Shared journal HTTP ${response.status}`);
-  const data = await response.json();
-  if (data.schema !== 1 || !Array.isArray(data.events)) throw Error("Invalid shared journal");
-  return data;
+  const indexURL = new URL("../data/forecast-journal.json", import.meta.url);
+  let last;
+  // A deployment can replace a partial chunk between the index and chunk requests.
+  // Retry the entire index once; never return an incomplete history.
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const response = await fetcher(indexURL, {cache:"no-store"});
+      if (!response.ok) throw Error(`Shared journal HTTP ${response.status}`);
+      return await readJournalDocument(await response.json(), async path => {
+        const chunk = await fetcher(new URL(path, indexURL), {cache:"force-cache"});
+        if (!chunk.ok) throw Error(`Journal chunk HTTP ${chunk.status}: ${path}`);
+        return chunk.arrayBuffer();
+      });
+    } catch (e) { last = e; }
+  }
+  throw last;
 }
 // Keep prior frozen calls visible when a new production version has no record.
 export function officialRecord(records, game, lens, version) {

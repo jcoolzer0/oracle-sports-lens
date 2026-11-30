@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { execFileSync } from 'node:child_process';
+import { gzipSync } from 'node:zlib';
+import { readJournalFile, writeJournalFile } from './journal-storage.mjs';
 import { loadBank, CODES } from '../modules/data.js';
 import { loadHistory, legacySeason2 } from '../modules/legacy-season2.js';
 import { adaptivePrecog } from '../modules/learning.js';
@@ -18,8 +20,12 @@ const fetcher = async (url) => {
   } catch { return {ok:false,status:503}; }
 };
 let journal;
-try { journal=JSON.parse(await readFile(journalPath,'utf8')); }
-catch(e) { if(e.code!=='ENOENT') throw e; journal={schema:1,events:[]}; }
+try { journal=await readJournalFile(journalPath); }
+catch(e) {
+  // Only a missing root index permits initialization; a missing chunk is fatal.
+  if(e.code!=='ENOENT' || e.path!==journalPath.pathname) throw e;
+  journal={schema:1,events:[]};
+}
 if(journal.schema!==1||!Array.isArray(journal.events)) throw Error('Invalid existing journal; refusing overwrite');
 const bank=await loadBank(2026,fetcher);
 const history=Object.fromEntries(await Promise.all(CODES.map(async t=>[t,await loadHistory(t,fetcher)])));
@@ -28,14 +34,16 @@ const lenses=[adaptivePrecog,promotedPrecog,{id:'legacy-season2',version:'1.0.0'
 const snapshot=JSON.stringify({bank,history,payloads:Object.fromEntries(Object.entries(payloads).sort(([a],[b])=>a.localeCompare(b)))},null,2)+'\n';
 const snapshotId=createHash('sha256').update(snapshot).digest('hex');
 await mkdir(new URL('../data/forecast-snapshots/',import.meta.url),{recursive:true});
-const snapshotPath=new URL(`../data/forecast-snapshots/${snapshotId}.json`,import.meta.url);
-const events=advanceJournal(journal.events,{bank,lenses,now,snapshot:`data/forecast-snapshots/${snapshotId}.json`});
+const snapshotPath=new URL(`../data/forecast-snapshots/${snapshotId}.json.gz`,import.meta.url);
+const snapshotBytes=gzipSync(snapshot,{level:9});
+const events=advanceJournal(journal.events,{bank,lenses,now,snapshot:`data/forecast-snapshots/${snapshotId}.json.gz`});
 if(events.length!==journal.events.length) {
-  try { await writeFile(snapshotPath,snapshot,{flag:'wx'}); }
-  catch(e) { if(e.code!=='EEXIST') throw e; if(await readFile(snapshotPath,'utf8')!==snapshot) throw Error('Archived snapshot content mismatch'); }
+  try { await writeFile(snapshotPath,snapshotBytes,{flag:'wx'}); }
+  catch(e) { if(e.code!=='EEXIST') throw e; if(!(await readFile(snapshotPath)).equals(snapshotBytes)) throw Error('Archived snapshot content mismatch'); }
 }
-await writeFile(journalPath,JSON.stringify({schema:1,lastCheckedAt:now,sourceCollectedAt:bank.manifest.collected_at,events},null,2)+'\n');
+const index=await writeJournalFile(journalPath,{schema:1,lastCheckedAt:now,sourceCollectedAt:bank.manifest.collected_at,events});
 console.log(`${events.length-journal.events.length} appended events; ${events.length} total; checked ${now}`);
+console.log(`Journal: ${index.chunks.length} verified gzip chunks, ${index.chunks.reduce((s,c)=>s+c.bytes,0)} stored bytes`);
 
 // Optional market history is separate from analytical inputs and forecast source hashes.
 // Preserve genuine quote timestamps; never synthesize observations during an outage.
