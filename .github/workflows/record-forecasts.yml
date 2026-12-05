@@ -41,6 +41,10 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: /tmp/oracle-site
+  deploy:
+    needs: record
+    runs-on: ubuntu-latest
+    steps:
       - name: Wait for Pages artifact metadata
         env:
           GH_TOKEN: ${{ github.token }}
@@ -52,8 +56,27 @@ jobs:
           done
           echo 'Pages artifact metadata is still unavailable after upload.' >&2
           exit 1
-      - uses: actions/deploy-pages@v4
+      # REST visibility above can precede visibility in the artifact service used
+      # by deploy-pages. Retry publication only; collection is already committed.
+      - name: Deploy Pages
+        uses: actions/deploy-pages@v4
         id: deployment
+        continue-on-error: true
+      - name: Wait before retrying Pages deployment
+        if: steps.deployment.outcome == 'failure'
+        run: sleep 15
+      - name: Retry Pages deployment
+        if: steps.deployment.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        id: deployment_retry
+        continue-on-error: true
+      - name: Wait before final Pages deployment attempt
+        if: steps.deployment_retry.outcome == 'failure'
+        run: sleep 30
+      - name: Final Pages deployment attempt
+        if: steps.deployment_retry.outcome == 'failure'
+        uses: actions/deploy-pages@v4
+        id: deployment_final
     environment:
       name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
+      url: ${{ steps.deployment.outputs.page_url || steps.deployment_retry.outputs.page_url || steps.deployment_final.outputs.page_url }}

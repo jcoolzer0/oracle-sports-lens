@@ -267,6 +267,10 @@ at minutes 7 and 37 each hour, on pushes to main, and on manual dispatch. It
 requires Actions enabled, repository Contents write permission, and Pages using
 **GitHub Actions** as its deployment source. It collects both lenses without
 any browser being open. Schedules are best effort, not an exact-time service.
+Recording and publication run in separate jobs. Publication retries twice after
+15 and 30 seconds if Pages fails, including when an uploaded artifact is not yet
+visible to the deployment service. An exhausted retry still fails the workflow;
+rerun the failed deployment job to publish without recollecting forecasts.
 Run `node scripts/record-forecasts.mjs` from the checkout root to reproduce a
 collection; Node 24 and TLS-verified curl suffice. No third-party API keys.
 
