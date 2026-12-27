@@ -1,8 +1,8 @@
 {
   "schema": 2,
-  "lastCheckedAt": "2026-12-27T02:23:58.567Z",
-  "sourceCollectedAt": "2026-12-27T01:27:05.248481+00:00",
-  "eventCount": 8593,
+  "lastCheckedAt": "2026-12-27T09:18:24.118Z",
+  "sourceCollectedAt": "2026-12-27T08:44:05.108514+00:00",
+  "eventCount": 8635,
   "chunks": [
     {
       "path": "forecast-journal/7944836763ad227ed3d2274e77b1970f69394fad7bff691f343e454dfd285b9e.json.gz",
@@ -149,10 +149,10 @@
       "eventCount": 289
     },
     {
-      "path": "forecast-journal/38ed1517d8e9ee6fa8336ef4efa54be4ecda750de51dfe4db56d2ed7a08a1c7e.json.gz",
-      "sha256": "38ed1517d8e9ee6fa8336ef4efa54be4ecda750de51dfe4db56d2ed7a08a1c7e",
-      "bytes": 102752,
-      "eventCount": 121
+      "path": "forecast-journal/c802e07a0f7ffce534ab208098752f21ee1433f8962020b4b23d10f5bb792fd1.json.gz",
+      "sha256": "c802e07a0f7ffce534ab208098752f21ee1433f8962020b4b23d10f5bb792fd1",
+      "bytes": 138526,
+      "eventCount": 163
     }
   ]
 }
